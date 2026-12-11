@@ -1,0 +1,19 @@
+TauCore Unified Bitwise Higher-Order Engine (Open Hardware RTL, C11 Kernel & Python SDK)
+Copyright 2026 Johel Padilla-Villanueva, DrPH (ORCID: 0000-0002-5797-6931)
+Department of Environmental Health, Graduate School of Public Health,
+Medical Sciences Campus, University of Puerto Rico, San Juan, PR, USA.
+
+This product includes open-source semiconductor RTL (`taucore_bisr_ip.v`),
+native C11/SIMD bitwise contingency software (`src/taucore/c/`), Python SDK (`src/taucore/`),
+and machine-checked Lean 4.14.0 formal proofs (`16_TauCoreSiliconBISR.lean`, DOI: 10.5281/zenodo.24911042)
+developed by Johel Padilla-Villanueva, DrPH.
+
+Under Section 4(d) of the Apache License, Version 2.0, any derivative work,
+silicon tape-out, FPGA bitstream documentation, or software distribution must
+retain this attribution notice.
+
+PATENT-FREE & DEFENSIVE DISCLOSURE PLEDGE:
+The author irrevocably dedicates the disclosed architectures and algorithms as
+open, royalty-free prior art under Apache License 2.0 so that researchers,
+educators, public-health agencies, and hardware/software engineers worldwide may
+implement, verify, fabricate, and deploy them without patent encumbrance.

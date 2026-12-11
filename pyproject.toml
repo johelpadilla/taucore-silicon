@@ -1,0 +1,73 @@
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "taucore-silicon"
+version = "1.0.0"
+description = "Open-source, patent-free 64-bit POPCNT^3 contingency engine for Silicon BISR, calibration-free critical telemetry, and high-throughput synergy screening."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [
+  {name = "Johel Padilla-Villanueva, DrPH", email = "joel.padilla2@upr.edu"}
+]
+keywords = [
+  "bitwise",
+  "popcnt",
+  "neuromorphic",
+  "self-repair",
+  "bisr",
+  "systemic-tau",
+  "synergy",
+  "ordinal-statistics",
+  "early-warning-signals",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Science/Research",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: C",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Scientific/Engineering :: Information Analysis",
+  "Topic :: System :: Hardware",
+]
+dependencies = [
+  "numpy>=1.24",
+  "scipy>=1.10",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.4",
+]
+
+[project.scripts]
+taucore = "taucore.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/johelpadilla/taucore-silicon"
+Repository = "https://github.com/johelpadilla/taucore-silicon"
+Archive = "https://doi.org/10.5281/zenodo.24911042"
+Community = "https://zenodo.org/communities/tau-sistemic/"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+taucore = ["c/*.c", "c/*.h"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
