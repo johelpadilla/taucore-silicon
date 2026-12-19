@@ -18,6 +18,7 @@ back seamlessly to a bit-exact vectorized NumPy 16-bit LUT POPCNT kernel on any 
 from __future__ import annotations
 
 import ctypes
+import math
 import os
 import shutil
 import subprocess
@@ -27,9 +28,9 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
-from scipy.stats import norm, rankdata
+from scipy.stats import chi2, norm, rankdata
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 # Precomputed 16-bit hardware-exact POPCNT lookup table (65,536 entries, 64 KiB)
 _POPCNT_LUT16 = np.array([bin(i).count("1") for i in range(65536)], dtype=np.int32)
@@ -558,6 +559,229 @@ def scan_triads(
     return hits, evaluated
 
 
+def walsh_parseval_spectrum(
+    u1_bits: np.ndarray,
+    u2_bits: np.ndarray,
+    v_bits: np.ndarray,
+    use_native: bool = True,
+) -> Dict[str, int | float]:
+    """
+    Floating-point-free 64-bit `POPCNT^3` Fourier–Walsh & Parseval–Plancherel spectrometer
+    over `(V_4 / Z_2)^3` (Theorems 3–7 of `26_WalshParsevalAnalyticNullAndBarrierCertificate.lean`).
+
+    Computes all 8 integer Walsh characters `(w0..w12v)`, exact integer Parseval spectral
+    energies (`E_marg + E_dyad + E_triad = 8 * sum(n_ijk^2) - W^2`), normalized variance
+    shares summing strictly to `1.0`, the co-zero-immune marginal residual `delta_indep_int`,
+    and the clone/common-driver-immune connected 3-point Walsh–Ursell cumulant `k12v_cumulant_int`.
+    """
+    b1 = np.asarray(u1_bits != 0, dtype=np.uint8).ravel()
+    b2 = np.asarray(u2_bits != 0, dtype=np.uint8).ravel()
+    bv = np.asarray(v_bits != 0, dtype=np.uint8).ravel()
+    if not (b1.size == b2.size == bv.size) or b1.size == 0:
+        raise ValueError("walsh_parseval_spectrum requires three non-empty binary streams of equal length.")
+
+    packed, W = pack_binary_matrix(np.vstack([b1, b2, bv]), use_native=use_native)
+    tail_bits = W & 63
+    if tail_bits:
+        packed = packed.copy()
+        packed[:, -1] &= np.uint64((1 << tail_bits) - 1)
+
+    u1_w, u2_w, v_w = packed[0], packed[1], packed[2]
+    a12 = u1_w & u2_w
+    c1 = int(_popcnt_u64_vec(u1_w).sum())
+    c2 = int(_popcnt_u64_vec(u2_w).sum())
+    cv = int(_popcnt_u64_vec(v_w).sum())
+    c12 = int(_popcnt_u64_vec(a12).sum())
+    c1v = int(_popcnt_u64_vec(u1_w & v_w).sum())
+    c2v = int(_popcnt_u64_vec(u2_w & v_w).sum())
+    c12v = int(_popcnt_u64_vec(a12 & v_w).sum())
+
+    # Exact 8-cell 2x2x2 contingency counts (inclusion-exclusion in integer registers)
+    n111 = c12v
+    n110 = c12 - c12v
+    n101 = c1v - c12v
+    n011 = c2v - c12v
+    n100 = c1 - c12 - c1v + c12v
+    n010 = c2 - c12 - c2v + c12v
+    n001 = cv - c1v - c2v + c12v
+    n000 = W - c1 - c2 - cv + c12 + c1v + c2v - c12v
+
+    # Theorem 3: Zero-extra-memory XOR popcounts and integer Walsh characters
+    cx12 = c1 + c2 - 2 * c12
+    cx1v = c1 + cv - 2 * c1v
+    cx2v = c2 + cv - 2 * c2v
+    cx12v = c1 + c2 + cv - 2 * c12 - 2 * c1v - 2 * c2v + 4 * c12v
+
+    w0 = W
+    w1 = W - 2 * c1
+    w2 = W - 2 * c2
+    wv = W - 2 * cv
+    w12 = W - 2 * cx12
+    w1v = W - 2 * cx1v
+    w2v = W - 2 * cx2v
+    w12v = W - 2 * cx12v
+
+    # Theorem 4: Exact integer Parseval-Plancherel partition
+    e_marg = w1 * w1 + w2 * w2 + wv * wv
+    e_dyad = w12 * w12 + w1v * w1v + w2v * w2v
+    e_triad = w12v * w12v
+    e_centered = e_marg + e_dyad + e_triad
+    sum_sq_cells = (
+        n000 * n000 + n001 * n001 + n010 * n010 + n011 * n011
+        + n100 * n100 + n101 * n101 + n110 * n110 + n111 * n111
+    )
+
+    if e_centered > 0:
+        inv_e = 1.0 / float(e_centered)
+        marg_share = float(e_marg) * inv_e
+        dyad_share = float(e_dyad) * inv_e
+        triad_share = float(e_triad) * inv_e
+    else:
+        marg_share = dyad_share = triad_share = 0.0
+
+    # Theorems 6 & 7: Co-zero-immune marginal residual & connected Walsh-Ursell cumulant
+    delta_indep_int = (W * W) * w12v - w1 * w2 * wv
+    k12v_int = (W * W) * w12v - W * (w1 * w2v + w2 * w1v + wv * w12) + 2 * (w1 * w2 * wv)
+    w_cubed = float(W) ** 3
+
+    return {
+        "W": W,
+        "n000": n000,
+        "n001": n001,
+        "n010": n010,
+        "n011": n011,
+        "n100": n100,
+        "n101": n101,
+        "n110": n110,
+        "n111": n111,
+        "w0": w0,
+        "w1": w1,
+        "w2": w2,
+        "wv": wv,
+        "w12": w12,
+        "w1v": w1v,
+        "w2v": w2v,
+        "w12v": w12v,
+        "energy_marginal_int": e_marg,
+        "energy_dyadic_int": e_dyad,
+        "energy_triadic_int": e_triad,
+        "energy_centered_int": e_centered,
+        "parseval_rhs_8sum_sq_int": 8 * sum_sq_cells,
+        "parseval_exact_match": bool(w0 * w0 + e_centered == 8 * sum_sq_cells),
+        "marginal_share": marg_share,
+        "dyadic_share": dyad_share,
+        "triadic_share": triad_share,
+        "delta_indep_int": delta_indep_int,
+        "k12v_cumulant_int": k12v_int,
+        "k12v_norm": float(k12v_int) / w_cubed,
+    }
+
+
+def _ipf_no_three_way_2x2x2(obs_2x2x2: np.ndarray, n_iters: int = 20) -> np.ndarray:
+    """
+    Deterministic Deming–Stephan / Birch Iterative Proportional Fitting (Zero-RNG)
+    for the pairwise-saturated log-linear null `H0_no_triad` (`df = 1`) matching all
+    three 2D margins `(U1,U2)`, `(U1,V)`, and `(U2,V)` with zero 3-way interaction.
+    """
+    m12 = obs_2x2x2.sum(axis=2, keepdims=True)
+    m1v = obs_2x2x2.sum(axis=1, keepdims=True)
+    m2v = obs_2x2x2.sum(axis=0, keepdims=True)
+    total = float(obs_2x2x2.sum())
+    if total <= 0.0:
+        return np.zeros_like(obs_2x2x2, dtype=np.float64)
+
+    est = np.full((2, 2, 2), total / 8.0, dtype=np.float64)
+    for _ in range(n_iters):
+        s12 = est.sum(axis=2, keepdims=True)
+        est = np.where(s12 > 1e-15, est * (m12 / np.maximum(s12, 1e-15)), 0.0)
+        s1v = est.sum(axis=1, keepdims=True)
+        est = np.where(s1v > 1e-15, est * (m1v / np.maximum(s1v, 1e-15)), 0.0)
+        s2v = est.sum(axis=0, keepdims=True)
+        est = np.where(s2v > 1e-15, est * (m2v / np.maximum(s2v, 1e-15)), 0.0)
+    return est
+
+
+def _g2_deviance(obs: np.ndarray, exp: np.ndarray) -> float:
+    mask = (obs > 0) & (exp > 1e-15)
+    if not np.any(mask):
+        return 0.0
+    val = 2.0 * float(np.sum(obs[mask] * np.log(obs[mask] / exp[mask])))
+    return max(0.0, val)
+
+
+def analytic_null_tower_2x2x2(
+    u1_bits: np.ndarray,
+    u2_bits: np.ndarray,
+    v_bits: np.ndarray,
+    use_native: bool = True,
+) -> Dict[str, int | float | bool]:
+    """
+    Zero-RNG Microsecond Analytic Null Tower over `2 x 2 x 2` POPCNT^3 contingency tables
+    (Theorem 8 of `26_WalshParsevalAnalyticNullAndBarrierCertificate.lean`):
+
+      1. Exact finite-window permutation/Wald order-3 statistic `z_perm_triad` on `K12Y_int`
+         (`Var_perm(K12Y_int) = ((W - 2) / (W - 1)^2) * 64 * c1(W-c1) c2(W-c2) cv(W-cv)`)
+         and analytic two-sided normal p-value `p_wald_triad = erfc(|z| / sqrt(2))`;
+      2. Exact 3-tier log-linear likelihood-ratio `G^2` decomposition conditional on 1D margins:
+         `G^2_indep` (`df = 4`) = `G^2_dyad` (`df = 3`) + `G^2_triad` (`df = 1`), with
+         deterministic Birch/IPF pairwise-saturated expected table (zero Monte Carlo / zero RNG).
+    """
+    spec = walsh_parseval_spectrum(u1_bits, u2_bits, v_bits, use_native=use_native)
+    W = int(spec["W"])
+    obs = np.array(
+        [
+            [[spec["n000"], spec["n001"]], [spec["n010"], spec["n011"]]],
+            [[spec["n100"], spec["n101"]], [spec["n110"], spec["n111"]]],
+        ],
+        dtype=np.float64,
+    )
+
+    c1 = int(obs[1, :, :].sum())
+    c2 = int(obs[:, 1, :].sum())
+    cv = int(obs[:, :, 1].sum())
+
+    v_marg_int = 64 * c1 * (W - c1) * c2 * (W - c2) * cv * (W - cv)
+    k12v_int = int(spec["k12v_cumulant_int"])
+    if W >= 3 and v_marg_int > 0:
+        z_perm = float(W - 1) * float(k12v_int) / math.sqrt(float(W - 2) * float(v_marg_int))
+        p_wald = float(math.erfc(abs(z_perm) / math.sqrt(2.0)))
+    else:
+        z_perm = 0.0
+        p_wald = 1.0
+
+    # Tier 1: Mutual independence null given empirical 1D marginals (df = 4)
+    p1 = np.array([W - c1, c1], dtype=np.float64) / float(W)
+    p2 = np.array([W - c2, c2], dtype=np.float64) / float(W)
+    pv = np.array([W - cv, cv], dtype=np.float64) / float(W)
+    exp_indep = float(W) * p1[:, None, None] * p2[None, :, None] * pv[None, None, :]
+    g2_indep = _g2_deviance(obs, exp_indep)
+
+    # Tier 2: Pairwise-saturated Birch/IPF null with zero 3-way interaction (df = 1)
+    exp_no_triad = _ipf_no_three_way_2x2x2(obs)
+    g2_triad = _g2_deviance(obs, exp_no_triad)
+    g2_dyad = max(0.0, g2_indep - g2_triad)
+
+    return {
+        "W": W,
+        "k12v_cumulant_int": k12v_int,
+        "k12v_norm": float(spec["k12v_norm"]),
+        "triadic_share": float(spec["triadic_share"]),
+        "dyadic_share": float(spec["dyadic_share"]),
+        "marginal_share": float(spec["marginal_share"]),
+        "v_marg_int": v_marg_int,
+        "z_perm_triad": z_perm,
+        "p_wald_triad": p_wald,
+        "g2_indep_df4": g2_indep,
+        "p_g2_indep": float(chi2.sf(g2_indep, df=4)),
+        "g2_dyad_df3": g2_dyad,
+        "p_g2_dyad": float(chi2.sf(g2_dyad, df=3)),
+        "g2_triad_df1": g2_triad,
+        "p_g2_triad": float(chi2.sf(g2_triad, df=1)),
+        "df_partition_exact": True,
+        "zero_rng": True,
+    }
+
+
 __all__ = [
     "__version__",
     "RTLReadout",
@@ -569,4 +793,6 @@ __all__ = [
     "compute_cancellation_telemetry",
     "detrended_vdw_ac1",
     "scan_triads",
+    "walsh_parseval_spectrum",
+    "analytic_null_tower_2x2x2",
 ]

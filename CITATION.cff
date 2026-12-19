@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use taucore-silicon, its Yosys CMOS RTL/C11 kernels, or its Lean 4.14.0 proofs, please cite it using the metadata below."
+type: software
+title: "taucore-silicon: Bitwise Higher-Order Contingency Hardware, Parseval-Walsh Spectrometry, and Zero-RNG Analytic Null Towers for Label-Free Neuromorphic Self-Repair"
+version: "1.1.0"
+date-released: "2026-12-19"
+license: Apache-2.0
+doi: "10.5281/zenodo.24911042"
+url: "https://johelpadilla.github.io/taucore-silicon/"
+repository-code: "https://github.com/johelpadilla/taucore-silicon"
+authors:
+  - family-names: "Padilla-Villanueva"
+    given-names: "Johel"
+    orcid: "https://orcid.org/0000-0002-5797-6931"
+    email: "joel.padilla2@upr.edu"
+    affiliation: "Department of Environmental Health, Graduate School of Public Health, Medical Sciences Campus, University of Puerto Rico, San Juan, PR, USA"
+keywords:
+  - "Systemic Tau"
+  - "POPCNT3"
+  - "Built-In Self-Repair"
+  - "Neuromorphic Hardware"
+  - "Parseval-Walsh Spectrometry"
+  - "Zero-RNG Analytic Null Tower"
+  - "Lean 4 Formal Verification"
+  - "Ordinal Statistics"

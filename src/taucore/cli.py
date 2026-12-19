@@ -14,10 +14,12 @@ from scipy.stats import rankdata
 
 from . import (
     __version__,
+    analytic_null_tower_2x2x2,
     compute_cancellation_telemetry,
     eval_rtl_320,
     get_backend_name,
     scan_triads,
+    walsh_parseval_spectrum,
 )
 
 
@@ -37,6 +39,8 @@ def cmd_demo() -> None:
 
     r_ok = eval_rtl_320(u1, u2, v_intact)
     r_flt = eval_rtl_320(u1, u2, v_fault)
+    sp_ok = walsh_parseval_spectrum(u1, u2, v_intact)
+    nt_ok = analytic_null_tower_2x2x2(u1, u2, v_intact)
     print("\n[1] TauSilicon (40 B/ch RTL ALU Mirror on Balanced 2-Input XOR Gate):")
     print(
         f"    Intact Gate  -> Classical Dyadic Num = {r_ok['dyad_num_1v']:+d} (BLIND!), "
@@ -45,6 +49,11 @@ def cmd_demo() -> None:
     print(
         f"    Severed U2   -> Classical Dyadic Num = {r_flt['dyad_num_1v']:+d}         , "
         f"Triadic Parity = {r_flt['triad_parity_num']:+d} (Instant Drop = 320!)"
+    )
+    print(
+        f"    Parseval-Walsh Spectrometer -> Triadic Energy = {sp_ok['triadic_share'] * 100:.1f}%, "
+        f"Dyadic = {sp_ok['dyadic_share'] * 100:.1f}% | Zero-RNG z_perm^(3) = {nt_ok['z_perm_triad']:+.2f} "
+        f"(G2_triad = {nt_ok['g2_triad_df1']:.2f}, p = {nt_ok['p_g2_triad']:.2e})"
     )
 
     # 2. Vertical 2: Biofouling Invariance & Cancellation Telemetry

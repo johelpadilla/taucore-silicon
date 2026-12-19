@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "taucore-silicon"
-version = "1.0.0"
+version = "1.1.0"
 description = "Open-source, patent-free 64-bit POPCNT^3 contingency engine for Silicon BISR, calibration-free critical telemetry, and high-throughput synergy screening."
 readme = "README.md"
 requires-python = ">=3.10"
