@@ -27,7 +27,7 @@ ALLOWED_STANDARD_AXIOMS = {"propext", "Quot.sound", "Classical.choice", "Lean.of
 
 NS_OPEN_RE = re.compile(r"^\s*namespace\s+([A-Za-z0-9_'.]+)")
 NS_END_RE = re.compile(r"^\s*end\s+([A-Za-z0-9_'.]+)")
-THEOREM_RE = re.compile(r"^\s*(?:private\s+)?theorem\s+([A-Za-z0-9_']+)")
+THEOREM_RE = re.compile(r"^\s*(?:private\s+)?theorem\s+([A-Za-z0-9_'.]+)")
 CUSTOM_AXIOM_RE = re.compile(r"^\s*axiom\s+([A-Za-z0-9_']+)")
 
 
@@ -155,6 +155,12 @@ def audit_file(lean_bin: str, path: Path, require_zero_choice: bool = False) -> 
                     raise RuntimeError(f"{path.name}: Classical.choice forbidden in strict mode: {m.group(1)}")
             else:
                 propext_only_or_quot += 1
+
+    if pure_zero_axiom + propext_only_or_quot + uses_choice != len(public_thms):
+        raise RuntimeError(
+            f"{path.name}: axiom tally mismatch "
+            f"({pure_zero_axiom} + {propext_only_or_quot} + {uses_choice} != {len(public_thms)})"
+        )
 
     return {
         "file": path.name,
